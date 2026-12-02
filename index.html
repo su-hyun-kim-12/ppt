@@ -1,0 +1,1430 @@
+<!DOCTYPE html>
+<html lang="ko" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>병원 디자인의 정석 모션 발표</title>
+<link rel="preload" as="font" type="font/woff2" href="fonts/PretendardVariable.woff2" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Nanum+Myeongjo:wght@700&family=Nanum+Pen+Script&display=swap">
+<style>
+@font-face {
+  font-family: 'Pretendard';
+  src: url(fonts/PretendardVariable.woff2) format('woff2');
+  font-weight: 45 920;
+  font-display: swap;
+}
+
+:root {
+  /* Layout idea: 23 full-screen pages stacked like cards. Each page is a fixed
+     1920x1080 canvas scaled to the window; the next page slides over the last. */
+  --ink: #191f28;
+  --ink-2: #333d4b;
+  --text: #4e5968;
+  --sub: #6b7684;
+  --mute: #8b95a1;
+  --line: #d1d6db;
+  --grey: #f2f4f6;
+  --white: #ffffff;
+  --floor: #dfe3e8;
+  --blue: #3182f6;
+  --blue-deep: #1b64da;
+  --blue-soft: #e8f3ff;
+  --blue-light: #64a8ff;
+  --red: #f04452;
+  --red-deep: #e42939;
+  --font: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  --ease: cubic-bezier(.25, .46, .45, .94);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --step: 80ms;
+  --s: .5;
+  /* chrome colours follow the tone of the page in view */
+  --chrome: #191f28;
+  --chrome-soft: rgba(25, 31, 40, .26);
+  --chrome-fill: rgba(7, 25, 76, .06);
+  color-scheme: light;
+}
+:root[data-tone="dark"] {
+  --chrome: #ffffff;
+  --chrome-soft: rgba(255, 255, 255, .38);
+  --chrome-fill: rgba(255, 255, 255, .13);
+}
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--floor);
+  color: var(--ink);
+  font-family: var(--font);
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* ============================================================
+   The scroller: pages stick at the top, later pages slide over
+   ============================================================ */
+#deck {
+  position: relative;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-snap-type: y mandatory;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+  transition: opacity .16s linear;
+}
+#deck::-webkit-scrollbar { display: none; }
+#deck.swap { opacity: 0; }
+#deck:focus { outline: none; }
+
+.snaps { position: absolute; left: 0; top: 0; width: 1px; height: calc(var(--n, 1) * 100%); pointer-events: none; }
+.snaps i { display: block; height: calc(100% / var(--n, 1)); scroll-snap-align: start; scroll-snap-stop: always; }
+
+.page { position: sticky; top: 0; height: 100%; --t: 0; --q: 1; }
+.page.far { visibility: hidden; }
+
+/* --t: how far this page is covered by the next (0..1)
+   --q: how far this page has arrived (0..1)            */
+.slab {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--white);
+  transform-origin: 50% 30%;
+  transform: scale(calc(1 - var(--t) * .08));
+  border-radius: max(min(44px, calc(var(--t) * 264px)), min(44px, calc((1 - var(--q)) * 132px)));
+  box-shadow: 0 -30px 80px rgba(0, 27, 55, calc(var(--q) * (1 - var(--q)) * .7));
+}
+.slab::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #0b1220;
+  opacity: calc(var(--t) * .45);
+  pointer-events: none;
+}
+.page[data-bg="grey"] .slab { background: var(--grey); }
+
+.canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  box-sizing: border-box;
+  padding: 128px;
+  display: flex;
+  flex-direction: column;
+  transform: translate(-50%, -50%) scale(var(--s));
+  translate: 0 calc((1 - var(--q)) * var(--s) * 120px);
+  font-size: 30px;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+  color: var(--ink);
+}
+.canvas :where(h1, h2, h3, p, ul) { margin: 0; }
+
+/* ---------- Reveal: text rises out of a blur, word by word ---------- */
+.w { display: inline-block; }
+.motion .page:not(.on) [data-r] { opacity: 0; }
+.motion .page:not(.on) [data-r="rise"] { transform: translateY(36px); filter: blur(10px); }
+.motion .page:not(.on) [data-r="pop"] { transform: scale(.94); }
+.motion .page:not(.on) [data-r="shrink"] { opacity: 1; transform: scale(1.29); }
+.motion .page:not(.on) .w { opacity: 0; transform: translateY(.3em); filter: blur(8px); }
+.motion .page:not(.on) .bar { transform: scaleX(0); }
+.motion .page:not(.on) .seg { width: 0; }
+.motion .page.on [data-r] {
+  transition: opacity .7s var(--ease), transform .9s var(--ease-out), filter .7s var(--ease);
+  transition-delay: calc(var(--i, 0) * var(--step) + 120ms);
+}
+.motion .page.on .w {
+  transition: opacity .7s var(--ease), transform .9s var(--ease-out), filter .7s var(--ease);
+  transition-delay: calc(var(--i, 0) * var(--step) + var(--w, 0) * 45ms + 120ms);
+}
+.motion .page.on .bar {
+  transition: transform .8s var(--ease-out);
+  transition-delay: calc(var(--i, 0) * var(--step) + var(--b, 0) * 70ms + 320ms);
+}
+.motion .page.on .seg {
+  transition: width 1s var(--ease-out);
+  transition-delay: calc(var(--i, 0) * var(--step) + 120ms);
+}
+
+/* ---------- Slide header ---------- */
+.eyebrow { font-size: 28px; font-weight: 700; line-height: 1.4; color: var(--blue); }
+.eyebrow.red { color: var(--red-deep); }
+.title { font-size: 68px; font-weight: 700; line-height: 1.28; color: var(--ink); margin-top: 12px; }
+.body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; margin-top: 48px; }
+
+/* ---------- Cover: an inset media card that opens to full bleed ---------- */
+.page.cover { --e: min(1, calc(var(--t) * 2.2)); }
+.page.cover .slab { transform: none; border-radius: 0; }
+.hero-card {
+  position: absolute;
+  inset: calc((1 - var(--e)) * 16px);
+  border-radius: calc((1 - var(--e)) * 40px);
+  background: var(--ink);
+  overflow: hidden;
+}
+.hero-glow {
+  position: absolute;
+  right: -18vmax;
+  top: -30vmax;
+  width: 78vmax;
+  height: 78vmax;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(49, 130, 246, .5), rgba(49, 130, 246, 0));
+  animation: drift 16s ease-in-out infinite alternate;
+}
+@keyframes drift { to { transform: translate(-14vmax, 12vmax) scale(1.15); } }
+.cover-canvas { justify-content: flex-end; opacity: calc(1 - var(--t) * 1.6); translate: 0 calc(var(--t) * var(--s) * -140px); }
+.pill { align-self: flex-start; font-size: 28px; font-weight: 700; line-height: 1.4; padding: 12px 28px; border-radius: 100px; background: rgba(100, 168, 255, .16); color: var(--blue-light); }
+.cover-title { font-size: 112px; font-weight: 800; line-height: 1.22; color: var(--white); margin-top: 36px; }
+.cover-sub { font-size: 36px; font-weight: 500; line-height: 1.5; color: #b0b8c1; margin-top: 32px; }
+
+/* ---------- Closing: a blue card that grows into place ---------- */
+.finale-card { position: absolute; inset: 16px; border-radius: 40px; background: var(--blue); transform: scale(calc(.7 + .3 * var(--q))); }
+.finale-canvas { justify-content: center; align-items: center; }
+.closing-title { font-size: 160px; font-weight: 800; line-height: 1.2; color: var(--white); text-align: center; }
+
+/* ---------- Cards ---------- */
+.cards { display: flex; gap: 24px; }
+.card { flex: 1; min-height: 420px; border-radius: 40px; padding: 48px; background: var(--grey); display: flex; flex-direction: column; justify-content: space-between; }
+.card.white { background: var(--white); }
+.card.soft { background: var(--blue-soft); }
+.card.low { min-height: 0; justify-content: flex-start; }
+.card.tight { padding: 40px; }
+.card.top { justify-content: flex-start; }
+.card-foot { margin-top: 212px; }
+.card-num { font-size: 64px; font-weight: 800; line-height: 1.1; color: var(--blue); }
+.card-num.red { color: var(--red-deep); }
+.card-label { font-size: 28px; font-weight: 700; line-height: 1.4; color: var(--sub); }
+.card-label.blue { color: var(--blue-deep); }
+.card-title { font-size: 40px; font-weight: 700; line-height: 1.3; color: var(--ink); }
+.card-title.sm { font-size: 36px; }
+.card-title.accent { color: var(--blue-deep); }
+.card-desc { font-size: 28px; font-weight: 500; line-height: 1.5; color: var(--text); margin-top: 12px; }
+.card-desc.sm { font-size: 26px; }
+.chip { width: 96px; height: 96px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); display: flex; align-items: center; justify-content: center; }
+.chip svg { width: 52px; height: 52px; }
+.card-head-title { font-size: 52px; font-weight: 700; line-height: 1.3; color: var(--ink); margin-top: 8px; }
+.card-head-title.dim { color: var(--sub); }
+.points { font-size: 32px; font-weight: 500; line-height: 1.75; color: var(--text); padding-left: 1.1em; }
+.points.strong { color: var(--ink); }
+
+/* statement */
+.statement { font-size: 104px; font-weight: 800; line-height: 1.25; color: var(--ink); text-align: center; }
+.statement.dim { color: var(--mute); }
+.hl { color: var(--blue); }
+.statement-sub { font-size: 34px; font-weight: 500; line-height: 1.5; color: var(--sub); text-align: center; margin-top: 44px; }
+
+/* hierarchy ranks */
+.rank-1 { font-size: 60px; font-weight: 800; line-height: 1.2; color: var(--ink); }
+.rank-2 { font-size: 42px; font-weight: 700; line-height: 1.3; color: var(--ink-2); }
+.rank-3 { font-size: 30px; font-weight: 500; line-height: 1.4; color: var(--text); }
+.rank-desc-1 { font-size: 30px; font-weight: 600; line-height: 1.5; color: var(--ink-2); margin-top: 12px; }
+.rank-desc-2 { font-size: 28px; font-weight: 500; line-height: 1.5; color: var(--text); margin-top: 12px; }
+.rank-desc-3 { font-size: 24px; font-weight: 400; line-height: 1.5; color: var(--sub); margin-top: 12px; }
+
+/* alignment glyphs */
+.glyph { width: 112px; display: flex; flex-direction: column; gap: 12px; }
+.glyph.left { align-items: flex-start; }
+.glyph.center { align-items: center; }
+.glyph.right { align-items: flex-end; }
+.bar { height: 14px; border-radius: 7px; background: var(--blue); }
+.glyph.left .bar { transform-origin: 0 50%; }
+.glyph.right .bar { transform-origin: 100% 50%; }
+.bar.red { background: var(--red); }
+.glyph .bar.mid { align-self: center; transform-origin: 50% 50%; }
+.b1 { width: 112px; }
+.b2 { width: 68px; }
+.b3 { width: 92px; }
+.b4 { width: 52px; }
+
+/* ---------- Sample posters: the frame grows, the image settles ---------- */
+.sample-canvas { padding: 108px 128px 72px; align-items: center; justify-content: center; }
+.poster-frame {
+  width: 675px;
+  height: 900px;
+  border-radius: 36px;
+  overflow: hidden;
+  background: var(--white);
+  box-shadow: 0 3px 20px rgba(2, 32, 71, .05), 0 2px 10px rgba(0, 27, 55, .1);
+  transform: scale(calc(.76 + .24 * var(--q)));
+}
+.poster-frame img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(calc(1.18 - .18 * var(--q))); }
+
+/* ---------- Wrong / right comparison ---------- */
+.compare { display: flex; gap: 32px; }
+.panel { flex: 1; border-radius: 40px; padding: 40px; background: var(--grey); display: flex; flex-direction: column; gap: 28px; }
+.panel.good { background: var(--blue-soft); }
+.verdict { display: flex; align-items: center; gap: 16px; }
+.verdict-text { font-size: 28px; font-weight: 700; line-height: 1.4; color: var(--red-deep); }
+.verdict-text.good { color: var(--blue-deep); }
+.mark { flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--red); color: var(--white); display: flex; align-items: center; justify-content: center; }
+.mark.good { background: var(--blue); }
+.mark-x { font-size: 34px; font-weight: 700; line-height: 1; }
+.mark svg { width: 30px; height: 30px; }
+
+.mock { flex: 1; min-height: 340px; background: var(--white); border-radius: 24px; padding: 48px; display: flex; flex-direction: column; justify-content: center; }
+.mock.airy { padding: 64px; }
+.mock.loud { background: #fff9db; border: 2px solid #ffd43b; }
+.mock.cramped { padding: 14px; gap: 10px; border: 3px solid #8b95a1; border-radius: 16px; justify-content: flex-start; }
+.box-row { flex: 1; display: flex; align-items: center; padding: 10px 16px; border: 2px solid #b0b8c1; }
+.box-row.head { background: var(--grey); }
+.box-head-text { font-size: 34px; font-weight: 700; line-height: 1.3; color: var(--ink); }
+.box-text { font-size: 28px; font-weight: 400; line-height: 1.3; color: var(--ink-2); }
+
+.m-plain { font-size: 30px; font-weight: 400; line-height: 1.7; color: var(--ink-2); }
+.m-kicker { font-size: 26px; font-weight: 700; line-height: 1.4; color: var(--blue); }
+.m-title { font-size: 46px; font-weight: 700; line-height: 1.3; color: var(--ink); }
+.m-title.xl { font-size: 60px; font-weight: 800; line-height: 1.25; }
+.m-key { font-size: 34px; font-weight: 700; line-height: 1.4; color: var(--ink); margin-top: 24px; }
+.m-key.blue { color: var(--blue); }
+.m-key.sm { font-size: 30px; }
+.m-body { font-size: 26px; font-weight: 400; line-height: 1.5; color: var(--text); margin-top: 12px; }
+.m-note { font-size: 24px; font-weight: 400; line-height: 1.5; color: var(--sub); margin-top: 12px; }
+.tc { text-align: center; }
+.tr { text-align: right; }
+
+/* deliberately wrong styling for the "wrong" mocks */
+.f-serif { font-family: 'Nanum Myeongjo', Georgia, serif; font-size: 48px; font-weight: 700; line-height: 1.3; color: var(--ink); }
+.f-round { font-family: 'Jua', Arial, sans-serif; font-size: 34px; font-weight: 400; line-height: 1.4; color: var(--ink-2); margin-top: 20px; }
+.f-hand { font-family: 'Nanum Pen Script', 'Brush Script MT', cursive; font-size: 40px; font-weight: 400; line-height: 1.3; color: var(--sub); margin-top: 12px; }
+.loud-title { font-size: 46px; font-weight: 800; line-height: 1.3; color: #e42939; }
+.loud-key { font-size: 30px; font-weight: 700; line-height: 1.4; color: #2f4fd0; margin-top: 24px; }
+.loud-note { font-size: 26px; font-weight: 700; line-height: 1.5; color: #087f5b; margin-top: 12px; }
+
+/* ---------- Whitespace: 40% ---------- */
+.split { display: flex; align-items: center; gap: 64px; }
+.stat { flex: 1; display: flex; flex-direction: column; }
+.stat-num { font-size: 280px; font-weight: 800; line-height: 1; letter-spacing: -0.04em; color: var(--blue); font-variant-numeric: tabular-nums; }
+.stat-title { font-size: 44px; font-weight: 700; line-height: 1.35; color: var(--ink); margin-top: 28px; }
+.stat-desc { font-size: 30px; font-weight: 500; line-height: 1.5; color: var(--sub); margin-top: 12px; }
+.sheet-wrap { width: 560px; border-radius: 40px; background: var(--grey); padding: 56px 0; display: flex; justify-content: center; }
+.sheet { width: 360px; height: 468px; border-radius: 20px; background: var(--blue-soft); display: flex; flex-direction: column; align-items: center; overflow: hidden; }
+.sheet-tag { height: 52px; font-size: 24px; font-weight: 700; line-height: 52px; color: var(--blue-deep); text-align: center; }
+.sheet-inner { width: 279px; height: 363px; box-sizing: border-box; border-radius: 10px; background: var(--white); padding: 32px 28px; display: flex; flex-direction: column; gap: 16px; }
+.ink-bar { height: 24px; width: 150px; border-radius: 6px; background: var(--ink); }
+.blue-bar { height: 14px; width: 104px; border-radius: 7px; background: var(--blue); margin-bottom: 12px; }
+.grey-bar { height: 10px; border-radius: 5px; background: var(--line); }
+.grey-bar.short { width: 140px; }
+
+/* ---------- Font rules ---------- */
+.rules { flex: 1; display: flex; flex-direction: column; gap: 36px; }
+.rule { display: flex; align-items: center; gap: 20px; }
+.rule-text { font-size: 32px; font-weight: 400; line-height: 1.4; color: var(--ink-2); }
+.example { width: 600px; box-sizing: border-box; border-radius: 40px; background: var(--grey); padding: 56px 52px; display: flex; flex-direction: column; }
+.example-label { font-size: 24px; font-weight: 700; line-height: 1.4; color: var(--sub); }
+.example-title { font-size: 52px; font-weight: 800; line-height: 1.3; color: var(--ink); margin-top: 28px; }
+.example-key { font-size: 32px; font-weight: 700; line-height: 1.4; color: var(--ink-2); margin-top: 16px; }
+.example-note { font-size: 24px; font-weight: 400; line-height: 1.5; color: var(--sub); margin-top: 12px; }
+
+/* ---------- Colour ratio ---------- */
+.ratio { display: flex; height: 136px; border-radius: 36px; overflow: hidden; margin-bottom: 32px; }
+.seg { display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; }
+.seg.base { width: 70%; background: var(--white); }
+.seg.type { width: 25%; background: var(--ink); }
+.seg.point { width: 5%; background: var(--blue); }
+.seg-text { font-size: 32px; font-weight: 700; line-height: 1.2; color: var(--ink); }
+.seg-text.light { color: var(--white); }
+.seg-text.sm { font-size: 28px; }
+
+/* ---------- Checklist ---------- */
+.check { display: flex; flex-direction: column; gap: 12px; }
+.check-head { display: flex; align-items: center; gap: 32px; padding: 0 40px 8px; }
+.check-row { display: flex; align-items: center; gap: 32px; padding: 26px 40px; border-radius: 28px; background: var(--white); }
+.c1 { width: 280px; }
+.c2 { flex: 1; }
+.c3 { width: 300px; }
+.ch { font-size: 24px; font-weight: 700; line-height: 1.4; color: var(--sub); }
+.c-name { font-size: 30px; font-weight: 700; line-height: 1.4; color: var(--blue); }
+.c-q { font-size: 28px; font-weight: 500; line-height: 1.45; color: var(--ink-2); }
+.c-pass { font-size: 26px; font-weight: 700; line-height: 1.4; color: var(--blue-deep); background: var(--blue-soft); border-radius: 100px; padding: 10px 20px; text-align: center; }
+
+/* ============================================================
+   Navigation chrome (real pixels, not scaled with the canvas)
+   ============================================================ */
+.topbar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 30;
+  height: 56px;
+  box-sizing: border-box;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--chrome);
+  transition: color .4s ease;
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 8px; margin-left: -8px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 15px; font-weight: 700; letter-spacing: -0.02em; cursor: pointer; }
+.brand-dot { flex: none; width: 18px; height: 18px; border-radius: 6px; background: var(--blue); }
+.brand-sec { font-weight: 500; opacity: .62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand-sec::before { content: "/"; margin: 0 8px 0 2px; opacity: .6; }
+.tools { display: flex; align-items: center; gap: 6px; }
+.tool { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 0; border-radius: 100px; background: var(--chrome-fill); color: inherit; font-size: 14px; font-weight: 600; letter-spacing: -0.02em; cursor: pointer; transition: background-color .2s, box-shadow .2s; }
+.tool:hover { box-shadow: inset 0 0 0 1.5px var(--chrome-soft); }
+.tool svg { width: 18px; height: 18px; }
+.tool.icon { width: 36px; padding: 0; justify-content: center; }
+
+.rail { position: fixed; left: 14px; top: 50%; z-index: 25; transform: translateY(-50%); display: flex; flex-direction: column; }
+.rail button { position: relative; display: flex; align-items: center; width: 44px; height: 13px; padding: 0; border: 0; background: none; cursor: pointer; }
+.rail button::before { content: ""; width: 12px; height: 2px; border-radius: 2px; background: var(--chrome-soft); transition: width .4s var(--ease-out), background-color .3s; }
+.rail button.sec { margin-top: 9px; }
+.rail button.sec:first-child { margin-top: 0; }
+.rail button:hover::before { width: 22px; background: var(--chrome); }
+.rail button[aria-current="true"]::before { width: 30px; background: var(--chrome); }
+.tip { position: absolute; left: 46px; top: 50%; padding: 6px 10px; border-radius: 8px; background: var(--ink); color: var(--white); font-size: 13px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; opacity: 0; transform: translate(-6px, -50%); pointer-events: none; transition: opacity .2s, transform .3s var(--ease-out); }
+.rail button:hover .tip, .rail button:focus-visible .tip { opacity: 1; transform: translate(0, -50%); }
+
+.pager { position: fixed; right: 20px; bottom: 18px; z-index: 25; display: flex; align-items: center; gap: 8px; color: var(--chrome); transition: color .4s ease; }
+.count { min-width: 66px; text-align: center; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.count b { font-weight: 700; }
+.count span { opacity: .5; }
+.round { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--chrome-fill); color: inherit; cursor: pointer; transition: box-shadow .2s, opacity .2s; }
+.round:hover { box-shadow: inset 0 0 0 1.5px var(--chrome-soft); }
+.round:disabled { opacity: .35; cursor: default; box-shadow: none; }
+.round svg { width: 20px; height: 20px; }
+.hint { position: fixed; left: 50%; bottom: 26px; z-index: 25; transform: translateX(-50%); font-size: 13px; font-weight: 500; letter-spacing: -0.02em; color: var(--chrome); opacity: .6; transition: opacity .5s; pointer-events: none; white-space: nowrap; }
+.hint.gone { opacity: 0; }
+
+.progress { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; height: 3px; }
+.progress i { display: block; height: 100%; background: var(--blue); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); transition: transform .7s var(--ease-out), background-color .4s; }
+:root[data-tone="dark"] .progress i { background: var(--white); }
+
+/* table of contents */
+.toc { position: fixed; inset: 0; z-index: 40; background: rgba(255, 255, 255, .94); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--ink); opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+.toc.open { opacity: 1; visibility: visible; transition: opacity .3s; }
+.toc-scroll { height: 100%; box-sizing: border-box; overflow-y: auto; padding: 20px 24px 48px; }
+.toc-inner { max-width: 1120px; margin: 0 auto; transform: translateY(18px); transition: transform .5s var(--ease-out); }
+.toc.open .toc-inner { transform: none; }
+.toc-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+.toc-head h2 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
+.toc .tool { background: rgba(7, 25, 76, .06); }
+.toc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px 40px; }
+.toc-group h3 { margin: 0 0 6px 12px; font-size: 13px; font-weight: 700; letter-spacing: -0.01em; color: var(--blue-deep); }
+.toc-item { display: flex; align-items: baseline; gap: 12px; width: 100%; box-sizing: border-box; padding: 9px 12px; border: 0; border-radius: 12px; background: none; color: var(--ink-2); font-size: 15px; font-weight: 600; line-height: 1.45; letter-spacing: -0.02em; text-align: left; cursor: pointer; }
+.toc-item:hover { background: var(--grey); }
+.toc-item[aria-current="true"] { background: var(--blue-soft); color: var(--blue-deep); }
+.toc-item .no { flex: none; width: 20px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--mute); }
+.toc-foot { margin: 28px 12px 0; font-size: 13px; color: var(--sub); }
+
+@media (max-width: 760px), (max-height: 430px) {
+  .rail, .hint, .brand-sec { display: none; }
+  .topbar { height: 48px; padding: 0 12px; }
+  .pager { right: 12px; bottom: 12px; }
+  .round { width: 40px; height: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-glow { animation: none; }
+  #deck, .toc, .toc-inner, .progress i, .rail button::before { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <button class="brand" id="home" type="button" aria-label="첫 페이지로 이동">
+    <span class="brand-dot" aria-hidden="true"></span>
+    <span>병원 디자인의 정석</span>
+    <span class="brand-sec" id="sec"></span>
+  </button>
+  <div class="tools">
+    <button class="tool" id="tocOpen" type="button" aria-haspopup="dialog" aria-controls="toc">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+      목차
+    </button>
+    <button class="tool icon" id="full" type="button" aria-label="전체 화면">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
+    </button>
+  </div>
+</header>
+
+<nav class="rail" id="rail" aria-label="페이지 바로가기"></nav>
+
+<main id="deck" tabindex="-1" aria-label="발표 페이지">
+
+<section class="page cover" data-tone="dark" data-group="도입" data-title="감각이 아닌 공식으로 푸는 병원 디자인의 정석">
+<div class="slab">
+<div class="hero-card" data-r="pop" style="--i:0"><div class="hero-glow"></div></div>
+<div class="canvas cover-canvas">
+<p class="pill" data-r="rise" style="--i:2">병원 행정직을 위한 실무 디자인 특강</p>
+<h1 class="cover-title" data-split style="--i:3">감각이 아닌 공식으로 푸는<br>병원 디자인의 정석</h1>
+<p class="cover-sub" data-r="rise" style="--i:9">예쁜 디자인보다 ‘거슬리지 않는’ 명확한 안내문 만들기</p>
+</div>
+</div>
+</section>
+
+<section class="page" data-group="도입" data-title="병원 디자인에는 ‘정답’이 있습니다">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">디자인의 출발점</p>
+<h2 class="title" data-split style="--i:1">병원 디자인에는 ‘정답’이 있습니다</h2>
+<div class="body">
+<div class="cards">
+<div class="card" data-r="rise" style="--i:4">
+<div>
+<p class="card-label">일반 상업 디자인</p>
+<h3 class="card-head-title dim">미적 감각과 창의성</h3>
+</div>
+<ul class="points">
+<li>시선을 끄는 화려한 연출</li>
+<li>정답이 없는 예술적 영역</li>
+<li>디자이너의 고유한 역량 필수</li>
+</ul>
+</div>
+<div class="card soft" data-r="rise" style="--i:6">
+<div>
+<p class="card-label blue">병원 행정 디자인</p>
+<h3 class="card-head-title">명확한 정보 전달</h3>
+</div>
+<ul class="points strong">
+<li>전달할 목적과 정보의 명확성</li>
+<li>누구나 따라 할 수 있는 공식</li>
+<li>환자의 빠른 이해와 행동 유도</li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-bg="grey" data-group="도입" data-title="AI와 업체 결과물의 ‘오답’을 고쳐주는 기준">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">공식을 알아야 하는 진짜 이유</p>
+<h2 class="title" data-split style="--i:1">AI와 업체 결과물의 ‘오답’을 고쳐주는 기준</h2>
+<div class="body">
+<div class="cards">
+<div class="card white" data-r="rise" style="--i:4">
+<div class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></div>
+<div>
+<h3 class="card-title">AI · 외주 시안 검수</h3>
+<p class="card-desc">어색한 원인을 명확히 진단</p>
+</div>
+</div>
+<div class="card white" data-r="rise" style="--i:5">
+<div class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7a2.5 2.5 0 0 1 2.5-2.5h9A2.5 2.5 0 0 1 19 7v6a2.5 2.5 0 0 1-2.5 2.5H11L7 19v-3.5A2.5 2.5 0 0 1 5 13z"/><path d="M12 8v4M10 10h4"/></svg></div>
+<div>
+<h3 class="card-title">구체적인 수정 지시</h3>
+<p class="card-desc">정답 공식 기준 개선 요청</p>
+</div>
+</div>
+<div class="card white" data-r="rise" style="--i:6">
+<div class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.4 12.3 2.4 2.4 4.8-5.2"/></svg></div>
+<div>
+<h3 class="card-title">정답에 가까운 완성</h3>
+<p class="card-desc">감각 없이도 높은 품질 확보</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-group="도입" data-title="우리가 추구해야 할 디자인의 기준">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">핵심 마인드셋</p>
+<h2 class="title" data-split style="--i:1">우리가 추구해야 할 디자인의 기준</h2>
+<div class="body">
+<p class="statement dim" data-split style="--i:5">너무 예쁘고 잘한 디자인보다</p>
+<p class="statement" data-split style="--i:8"><span class="hl">누구에게나 잘 보이는</span> 디자인</p>
+<p class="statement-sub" data-r="rise" style="--i:13">불편한 요소만 제거해도 정보 전달력은 극대화됩니다</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-bg="grey" data-group="도입" data-title="실패 없는 병원 디자인 4가지 공식">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">오늘의 핵심 요약</p>
+<h2 class="title" data-split style="--i:1">실패 없는 병원 디자인 4가지 공식</h2>
+<div class="body">
+<div class="cards">
+<div class="card white tight" data-r="rise" style="--i:4">
+<p class="card-num">01</p>
+<div>
+<h3 class="card-title sm">정보의 위계</h3>
+<p class="card-desc sm">핵심 주제 우선순위 설정</p>
+</div>
+</div>
+<div class="card white tight" data-r="rise" style="--i:5">
+<p class="card-num">02</p>
+<div>
+<h3 class="card-title sm">정렬의 기준</h3>
+<p class="card-desc sm">가독성 높은 문장정렬</p>
+</div>
+</div>
+<div class="card white tight" data-r="rise" style="--i:6">
+<p class="card-num">03</p>
+<div>
+<h3 class="card-title sm">서체의 절제</h3>
+<p class="card-desc sm">단일 서체와 굵기 변주</p>
+</div>
+</div>
+<div class="card white tight" data-r="rise" style="--i:7">
+<p class="card-num">04</p>
+<div>
+<h3 class="card-title sm">컬러의 통제</h3>
+<p class="card-desc sm">단 하나의 포인트 컬러</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-bg="grey" data-group="공식 01 · 정보의 위계" data-title="안내문 예시 1">
+<div class="slab">
+<div class="canvas sample-canvas">
+<div class="poster-frame"><img src="img/sample-hierarchy.jpg" alt="고압산소치료 전 안내문 예시. 분홍 테두리 안에 제목, 당일 주의사항, 압력평형 설명, 문의처가 모두 비슷한 크기와 굵기의 상자로 나열되어 있다."></div>
+</div>
+</div>
+</section>
+
+<section class="page" data-group="공식 01 · 정보의 위계" data-title="멀리서도 가장 중요한 정보 1개가 먼저 보여야 합니다">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">공식 01. 정보의 위계</p>
+<h2 class="title" data-split style="--i:1">멀리서도 가장 중요한 정보 1개가 먼저 보여야 합니다</h2>
+<div class="body">
+<div class="cards">
+<div class="card" data-r="rise" style="--i:5">
+<p class="card-label blue">1순위 · 핵심 결론</p>
+<div>
+<h3 class="rank-1">가장 크게·굵게</h3>
+<p class="rank-desc-1">3m 거리에서도 읽히는 제목 크기</p>
+</div>
+</div>
+<div class="card" data-r="rise" style="--i:7">
+<p class="card-label">2순위 · 일시·장소</p>
+<div>
+<h3 class="rank-2">중간 크기로 요약</h3>
+<p class="rank-desc-2">제목의 절반 수준 크기로 배치</p>
+</div>
+</div>
+<div class="card" data-r="rise" style="--i:9">
+<p class="card-label">3순위 · 세부 안내</p>
+<div>
+<h3 class="rank-3">작고 차분하게</h3>
+<p class="rank-desc-3">가까이 다가온 사람만 읽는 정보</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-group="공식 01 · 정보의 위계" data-title="크기와 굵기만 조절해도 핵심이 먼저 보입니다">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">공식 01 비교. 정보의 위계</p>
+<h2 class="title" data-split style="--i:1">크기와 굵기만 조절해도 핵심이 먼저 보입니다</h2>
+<div class="body">
+<div class="compare">
+<div class="panel" data-r="rise" style="--i:4">
+<div class="verdict">
+<div class="mark"><p class="mark-x">×</p></div>
+<p class="verdict-text">잘못된 예시: 모든 정보가 동일한 무게</p>
+</div>
+<div class="mock">
+<p class="m-plain">2026년 어르신 무료 독감 예방접종 안내</p>
+<p class="m-plain">일시: 10월 15일(목) ~ 백신 소진 시</p>
+<p class="m-plain">장소: 본관 1층 가정의학과 외래</p>
+<p class="m-plain">* 방문 시 신분증 반드시 지참</p>
+</div>
+</div>
+<div class="panel good" data-r="rise" style="--i:8">
+<div class="verdict">
+<div class="mark good"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+<p class="verdict-text good">잘된 예시: 1·2·3순위 명확한 위계</p>
+</div>
+<div class="mock">
+<p class="m-kicker">2026년 어르신 무료 접종</p>
+<h3 class="m-title xl">독감 예방접종 안내</h3>
+<p class="m-key">10월 15일(목) 시작 · 본관 1층 외래</p>
+<p class="m-note">* 방문 시 신분증을 반드시 지참해 주세요.</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-bg="grey" data-group="공식 02 · 정렬과 여백" data-title="본문은 좌측정렬로 맞추세요">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">공식 02. 정렬의 기준</p>
+<h2 class="title" data-split style="--i:1">본문은 좌측정렬로 맞추세요</h2>
+<div class="body">
+<div class="cards">
+<div class="card white" data-r="rise" style="--i:3">
+<div class="glyph left">
+<div class="bar b1" style="--b:0"></div>
+<div class="bar b2" style="--b:1"></div>
+<div class="bar b3" style="--b:2"></div>
+<div class="bar b4" style="--b:3"></div>
+</div>
+<div>
+<h3 class="card-title">좌측정렬 우선</h3>
+<p class="card-desc">왼쪽 시작선이 같아야 시선이 편함</p>
+</div>
+</div>
+<div class="card white" data-r="rise" style="--i:4">
+<div class="glyph center">
+<div class="bar b1" style="--b:0"></div>
+<div class="bar b2" style="--b:1"></div>
+<div class="bar b3" style="--b:2"></div>
+<div class="bar b4" style="--b:3"></div>
+</div>
+<div>
+<h3 class="card-title">메인 타이틀 중간정렬</h3>
+<p class="card-desc">짧은 제목에만 제한적으로 허용</p>
+</div>
+</div>
+<div class="card white" data-r="rise" style="--i:5">
+<div class="glyph right">
+<div class="bar red b1" style="--b:0"></div>
+<div class="bar red b2 mid" style="--b:1"></div>
+<div class="bar red b3" style="--b:2"></div>
+<div class="bar red b4 mid" style="--b:3"></div>
+</div>
+<div>
+<h3 class="card-title">본문 중간·우측 금지</h3>
+<p class="card-desc">줄마다 시작점이 달라 가독성 저하</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-bg="grey" data-group="공식 02 · 정렬과 여백" data-title="안내문 예시 2">
+<div class="slab">
+<div class="canvas sample-canvas">
+<div class="poster-frame"><img src="img/sample-align.jpg" alt="고압산소치료 전 안내문 예시. 본문 줄마다 좌측, 가운데, 우측정렬이 섞여 있어 시작점이 제각각이다."></div>
+</div>
+</div>
+</section>
+
+<section class="page" data-group="공식 02 · 정렬과 여백" data-title="글이 많을 때는 좌측정렬하는 것이 가독성이 높아집니다">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">공식 02 비교. 정렬의 기준</p>
+<h2 class="title" data-split style="--i:1">글이 많을 때는 좌측정렬하는 것이 가독성이 높아집니다</h2>
+<div class="body">
+<div class="compare">
+<div class="panel" data-r="rise" style="--i:5">
+<div class="verdict">
+<div class="mark"><p class="mark-x">×</p></div>
+<p class="verdict-text">잘못된 예시: 본문 전체 가운데·우측정렬</p>
+</div>
+<div class="mock">
+<h3 class="m-title tc">주차 요금 정산 안내</h3>
+<p class="m-plain tc">외래 진료 환자 당일 4시간 무료 주차 가능</p>
+<p class="m-body tc">수납 영수증 하단 바코드를 사전정산기에 스캔하세요</p>
+<p class="m-note tr">문의: 원무팀 주차관리실</p>
+</div>
+</div>
+<div class="panel good" data-r="rise" style="--i:9">
+<div class="verdict">
+<div class="mark good"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+<p class="verdict-text good">잘된 예시: 타이틀 중간 + 본문 좌측정렬</p>
+</div>
+<div class="mock">
+<h3 class="m-title tc">주차 요금 정산 안내</h3>
+<p class="m-key blue">외래 진료 환자 당일 4시간 무료</p>
+<p class="m-body">수납 영수증 바코드를 사전정산기에 스캔하세요.</p>
+<p class="m-note">문의: 본관 1층 원무팀 주차관리실</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-group="공식 02 · 정렬과 여백" data-title="여백은 빈 공간이 아니라 ‘배려’입니다">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">공식 02. 여백의 확보</p>
+<h2 class="title" data-split style="--i:1">여백은 빈 공간이 아니라 ‘배려’입니다</h2>
+<div class="body">
+<div class="split">
+<div class="stat">
+<p class="stat-num" data-r="rise" data-count="40" data-suffix="%" style="--i:3">40%</p>
+<h3 class="stat-title" data-r="rise" style="--i:6">전체 화면에서 반드시 비워두어야 할 최소 여백 비율</h3>
+<p class="stat-desc" data-r="rise" style="--i:7">상하좌우 테두리 여백을 먼저 확보한 뒤 내용을 채우세요</p>
+</div>
+<div class="sheet-wrap" data-r="pop" style="--i:4">
+<div class="sheet">
+<p class="sheet-tag" data-r="rise" style="--i:14">여백 40%</p>
+<div class="sheet-inner" data-r="shrink" style="--i:9">
+<div class="ink-bar"></div>
+<div class="blue-bar"></div>
+<div class="grey-bar"></div>
+<div class="grey-bar"></div>
+<div class="grey-bar short"></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-bg="grey" data-group="공식 02 · 정렬과 여백" data-title="안내문 예시 3">
+<div class="slab">
+<div class="canvas sample-canvas">
+<div class="poster-frame"><img src="img/sample-space.jpg" alt="고압산소치료 전 안내문 예시. 큰 글씨가 테두리 끝까지 빽빽하게 들어차 여백이 거의 없다."></div>
+</div>
+</div>
+</section>
+
+<section class="page" data-group="공식 02 · 정렬과 여백" data-title="너무 많은 정보를 주면 사람들은 읽지 않습니다">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">공식 02 비교. 여백의 확보</p>
+<h2 class="title" data-split style="--i:1">너무 많은 정보를 주면 사람들은 읽지 않습니다</h2>
+<div class="body">
+<div class="compare">
+<div class="panel" data-r="rise" style="--i:5">
+<div class="verdict">
+<div class="mark"><p class="mark-x">×</p></div>
+<p class="verdict-text">잘못된 예시: 꽉 찬 화면과 테두리 남발</p>
+</div>
+<div class="mock cramped">
+<div class="box-row head"><p class="box-head-text">[공지] 주차장 요금 정산 안내</p></div>
+<div class="box-row"><p class="box-text">외래 진료 환자: 당일 4시간 무료 주차 가능</p></div>
+<div class="box-row"><p class="box-text">수납 영수증 바코드를 사전정산기에 스캔하세요</p></div>
+</div>
+</div>
+<div class="panel good" data-r="rise" style="--i:9">
+<div class="verdict">
+<div class="mark good"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+<p class="verdict-text good">잘된 예시: 넉넉한 여백과 간격 배치</p>
+</div>
+<div class="mock airy">
+<h3 class="m-title">주차 요금 정산 안내</h3>
+<p class="m-key blue">외래 환자 당일 4시간 무료</p>
+<p class="m-note">수납 영수증 하단 바코드를 정산기에 스캔하세요.</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-group="공식 03 · 서체의 절제" data-title="서체는 1개만 쓰고 굵기로 구분하세요">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">공식 03. 서체의 절제</p>
+<h2 class="title" data-split style="--i:1">서체는 1개만 쓰고 굵기로 구분하세요</h2>
+<div class="body">
+<div class="split">
+<div class="rules">
+<div class="rule" data-r="rise" style="--i:4">
+<div class="mark"><p class="mark-x">×</p></div>
+<p class="rule-text"><b>서체 남용 금지:</b> 한 장에 2개 이상 서체 혼합 지양</p>
+</div>
+<div class="rule" data-r="rise" style="--i:5">
+<div class="mark good"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+<p class="rule-text"><b>고딕 계열 추천:</b> 맑은 고딕, 나눔스퀘어, 프리텐다드</p>
+</div>
+<div class="rule" data-r="rise" style="--i:6">
+<div class="mark good"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+<p class="rule-text"><b>굵기 변주 활용:</b> 제목은 굵게(Bold), 본문은 보통(Regular)</p>
+</div>
+<div class="rule" data-r="rise" style="--i:7">
+<div class="mark good"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+<p class="rule-text"><b>장평·자간 유지:</b> 글자를 억지로 늘리거나 찌그러뜨리지 않기</p>
+</div>
+</div>
+<div class="example" data-r="pop" style="--i:6">
+<p class="example-label">하나의 서체로 만드는 위계 예시</p>
+<h3 class="example-title">진료 시간 변경 안내</h3>
+<p class="example-key">평일 오전 9시 ~ 오후 6시</p>
+<p class="example-note">점심시간은 오후 1시부터 2시까지입니다.</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-bg="grey" data-group="공식 03 · 서체의 절제" data-title="안내문 예시 4">
+<div class="slab">
+<div class="canvas sample-canvas">
+<div class="poster-frame"><img src="img/sample-font.jpg" alt="고압산소치료 전 안내문 예시. 손글씨체, 붓글씨체, 고딕체 등 여러 서체와 형광펜 장식이 한 장에 섞여 있다."></div>
+</div>
+</div>
+</section>
+
+<section class="page" data-group="공식 03 · 서체의 절제" data-title="여러 글씨체를 섞으면 신뢰도가 떨어집니다">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">공식 03 비교. 서체의 절제</p>
+<h2 class="title" data-split style="--i:1">여러 글씨체를 섞으면 신뢰도가 떨어집니다</h2>
+<div class="body">
+<div class="compare">
+<div class="panel" data-r="rise" style="--i:4">
+<div class="verdict">
+<div class="mark"><p class="mark-x">×</p></div>
+<p class="verdict-text">잘못된 예시: 궁서·굴림·장식체 혼용</p>
+</div>
+<div class="mock">
+<p class="f-serif">★ 종합건강검진 안내 ★</p>
+<p class="f-round">예약 문의 : 02-1234-5678</p>
+<p class="f-hand">건강한 내일을 위한 첫걸음입니다~</p>
+</div>
+</div>
+<div class="panel good" data-r="rise" style="--i:8">
+<div class="verdict">
+<div class="mark good"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+<p class="verdict-text good">잘된 예시: 단일 고딕 서체 + 굵기 조절</p>
+</div>
+<div class="mock">
+<h3 class="m-title">종합건강검진 예약 안내</h3>
+<p class="m-key">전화 예약 · 02-1234-5678</p>
+<p class="m-note">검진 전날 저녁 9시 이후 금식해 주세요.</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-bg="grey" data-group="공식 04 · 컬러의 통제" data-title="컬러는 70 : 25 : 5 황금비율만 기억하세요">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">공식 04. 컬러의 통제</p>
+<h2 class="title" data-split style="--i:1">컬러는 70 : 25 : 5 황금비율만 기억하세요</h2>
+<div class="body">
+<div class="ratio">
+<div class="seg base" style="--i:4"><p class="seg-text">70% 배경색 (흰색)</p></div>
+<div class="seg type" style="--i:9"><p class="seg-text light">25% 글자색</p></div>
+<div class="seg point" style="--i:13"><p class="seg-text light sm">5%</p></div>
+</div>
+<div class="cards">
+<div class="card white low" data-r="rise" style="--i:6">
+<h3 class="card-title">배경색 (70%)</h3>
+<p class="card-desc">눈의 피로를 줄이는<br>깨끗한 흰색이나 아주 연한 회색</p>
+</div>
+<div class="card white low" data-r="rise" style="--i:10">
+<h3 class="card-title">기본 글자색 (25%)</h3>
+<p class="card-desc">가독성을 책임지는<br>짙은 회색 또는 검정 계열</p>
+</div>
+<div class="card white low" data-r="rise" style="--i:14">
+<h3 class="card-title accent">포인트 컬러 (5%)</h3>
+<p class="card-desc">병원 로고색 등 단 1가지만<br>핵심 키워드에 사용</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-bg="grey" data-group="공식 04 · 컬러의 통제" data-title="안내문 예시 5">
+<div class="slab">
+<div class="canvas sample-canvas">
+<div class="poster-frame"><img src="img/sample-color.jpg" alt="고압산소치료 전 안내문 예시. 진한 분홍 배경과 방사형 무늬 위에 분홍 강조 표시가 곳곳에 쓰여 화면 전체가 강조색으로 덮여 있다."></div>
+</div>
+</div>
+</section>
+
+<section class="page" data-group="공식 04 · 컬러의 통제" data-title="강조 색상이 많으면 아무것도 강조되지 않습니다">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">공식 04 비교. 컬러의 통제</p>
+<h2 class="title" data-split style="--i:1">강조 색상이 많으면 아무것도 강조되지 않습니다</h2>
+<div class="body">
+<div class="compare">
+<div class="panel" data-r="rise" style="--i:4">
+<div class="verdict">
+<div class="mark"><p class="mark-x">×</p></div>
+<p class="verdict-text">잘못된 예시: 빨강·파랑·초록 무지개 강조</p>
+</div>
+<div class="mock loud">
+<h3 class="loud-title">병문안 면회 시간 제한 안내</h3>
+<p class="loud-key">평일 18:00~20:00 / 주말 10:00~12:00</p>
+<p class="loud-note">* 마스크 미착용 시 면회가 절대 불가합니다!</p>
+</div>
+</div>
+<div class="panel good" data-r="rise" style="--i:8">
+<div class="verdict">
+<div class="mark good"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+<p class="verdict-text good">잘된 예시: 흰 배경 + 포인트 컬러 1개</p>
+</div>
+<div class="mock">
+<h3 class="m-title">병문안 면회 시간 안내</h3>
+<p class="m-key sm blue">평일 18:00~20:00 · 주말 10:00~12:00</p>
+<p class="m-note">* 방문객 전원은 마스크를 반드시 착용해 주세요.</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-bg="grey" data-group="점검" data-title="‘뭔가 이상한 디자인’을 만드는 4가지 습관">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow red" data-r="rise" style="--i:0">실전 점검 리스트</p>
+<h2 class="title" data-split style="--i:1">‘뭔가 이상한 디자인’을 만드는 4가지 습관</h2>
+<div class="body">
+<div class="cards">
+<div class="card white tight top" data-r="rise" style="--i:4">
+<p class="card-num red">01</p>
+<div class="card-foot">
+<h3 class="card-title sm">불명확한 정보위계</h3>
+<p class="card-desc sm">어떤 내용이 가장 중요한지</p>
+</div>
+</div>
+<div class="card white tight top" data-r="rise" style="--i:5">
+<p class="card-num red">02</p>
+<div class="card-foot">
+<h3 class="card-title sm">여백 없는 레이아웃</h3>
+<p class="card-desc sm">너무 많은 정보가<br>들어있진 않은지</p>
+</div>
+</div>
+<div class="card white tight top" data-r="rise" style="--i:6">
+<p class="card-num red">03</p>
+<div class="card-foot">
+<h3 class="card-title sm">서체</h3>
+<p class="card-desc sm">제목서체, 본문서체 구분</p>
+</div>
+</div>
+<div class="card white tight top" data-r="rise" style="--i:7">
+<p class="card-num red">04</p>
+<div class="card-foot">
+<h3 class="card-title sm">불필요한 장식</h3>
+<p class="card-desc sm">무분별한 색상이나<br>클립아트 사용</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page" data-bg="grey" data-group="점검" data-title="출력·발송 전 마지막 체크리스트">
+<div class="slab">
+<div class="canvas">
+<p class="eyebrow" data-r="rise" style="--i:0">배포 전 10초 자가진단</p>
+<h2 class="title" data-split style="--i:1">출력·발송 전 마지막 체크리스트</h2>
+<div class="body">
+<div class="check">
+<div class="check-head" data-r="rise" style="--i:3">
+<div class="c1"><p class="ch">공식 기준</p></div>
+<div class="c2"><p class="ch">자가 점검 질문</p></div>
+<div class="c3"><p class="ch">합격 기준</p></div>
+</div>
+<div class="check-row" data-r="rise" style="--i:4">
+<div class="c1"><p class="c-name">1. 정보 위계</p></div>
+<div class="c2"><p class="c-q">3m 거리에서 보았을 때 가장 중요한 제목 1개가 즉시 읽히는가?</p></div>
+<div class="c3"><p class="c-pass">1·2·3순위 구분</p></div>
+</div>
+<div class="check-row" data-r="rise" style="--i:6">
+<div class="c1"><p class="c-name">2. 정렬 기준</p></div>
+<div class="c2"><p class="c-q">메인 타이틀을 제외한 본문과 목록이 좌측정렬로 맞춰졌는가?</p></div>
+<div class="c3"><p class="c-pass">본문 좌측정렬</p></div>
+</div>
+<div class="check-row" data-r="rise" style="--i:8">
+<div class="c1"><p class="c-name">3. 서체 절제</p></div>
+<div class="c2"><p class="c-q">한 장에 여러 글씨체를 섞어 쓰지 않고 굵기로만 구분했는가?</p></div>
+<div class="c3"><p class="c-pass">1서체 2굵기</p></div>
+</div>
+<div class="check-row" data-r="rise" style="--i:10">
+<div class="c1"><p class="c-name">4. 컬러 절제</p></div>
+<div class="c2"><p class="c-q">배경과 기본 글자 외에 포인트 컬러는 딱 1가지만 썼는가?</p></div>
+<div class="c3"><p class="c-pass">포인트 1색상</p></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="page finale" data-tone="dark" data-group="점검" data-title="감사합니다">
+<div class="slab">
+<div class="finale-card"></div>
+<div class="canvas finale-canvas">
+<h1 class="closing-title" data-split="char" style="--i:3">감사합니다</h1>
+</div>
+</div>
+</section>
+
+</main>
+
+<p class="hint" id="hint">스크롤하거나 ↑ ↓ 키로 넘기세요</p>
+
+<div class="pager">
+  <button class="round" id="prev" type="button" aria-label="이전 페이지">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg>
+  </button>
+  <p class="count" id="count" aria-live="polite"><b>01</b> <span>/ 23</span></p>
+  <button class="round" id="next" type="button" aria-label="다음 페이지">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 10 6 6 6-6"/></svg>
+  </button>
+</div>
+
+<div class="progress" aria-hidden="true"><i id="bar"></i></div>
+
+<div class="toc" id="toc" role="dialog" aria-modal="true" aria-labelledby="tocTitle">
+  <div class="toc-scroll">
+    <div class="toc-inner">
+      <div class="toc-head">
+        <h2 id="tocTitle">목차</h2>
+        <button class="tool" id="tocClose" type="button">닫기</button>
+      </div>
+      <div class="toc-grid" id="tocGrid"></div>
+      <p class="toc-foot">↑ ↓ ← → 또는 스페이스로 한 장씩, Home과 End로 처음과 끝으로 이동합니다.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const deck = document.getElementById('deck');
+  const pages = Array.from(deck.querySelectorAll('.page'));
+  const N = pages.length;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const pad = n => String(n).padStart(2, '0');
+  const $ = id => document.getElementById(id);
+
+  root.style.setProperty('--n', N);
+  if (!reduce) root.classList.add('motion');
+
+  /* ---- snap points live apart from the sticky pages ---- */
+  const snaps = document.createElement('div');
+  snaps.className = 'snaps';
+  snaps.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < N; i++) snaps.appendChild(document.createElement('i'));
+  deck.insertBefore(snaps, deck.firstChild);
+
+  /* ---- split headings into words (or characters) for the staggered reveal ---- */
+  function split(el) {
+    const byChar = el.dataset.split === 'char';
+    let n = 0;
+    const piece = text => {
+      const s = document.createElement('span');
+      s.className = 'w';
+      s.style.setProperty('--w', n++);
+      s.textContent = text;
+      return s;
+    };
+    const walk = node => {
+      Array.from(node.childNodes).forEach(ch => {
+        if (ch.nodeType === 3) {
+          const frag = document.createDocumentFragment();
+          const parts = byChar ? Array.from(ch.textContent) : ch.textContent.split(/(\s+)/);
+          parts.forEach(p => {
+            if (!p) return;
+            frag.appendChild(/^\s+$/.test(p) ? document.createTextNode(' ') : piece(p));
+          });
+          node.replaceChild(frag, ch);
+        } else if (ch.nodeType === 1 && ch.tagName !== 'BR') {
+          walk(ch);
+        }
+      });
+    };
+    el.setAttribute('aria-label', el.textContent.replace(/\s+/g, ' ').trim());
+    walk(el);
+  }
+  if (!reduce) deck.querySelectorAll('[data-split]').forEach(split);
+
+  /* ---- build the rail and the table of contents from the pages ---- */
+  const rail = $('rail');
+  const tocGrid = $('tocGrid');
+  const railBtns = [];
+  const tocBtns = [];
+  let group = null;
+  let groupEl = null;
+  pages.forEach((pg, i) => {
+    const title = pg.dataset.title || '';
+    const g = pg.dataset.group || '';
+    pg.setAttribute('aria-roledescription', '슬라이드');
+    pg.setAttribute('aria-label', (i + 1) + ' / ' + N + ' ' + title);
+
+    const rb = document.createElement('button');
+    rb.type = 'button';
+    rb.setAttribute('aria-label', (i + 1) + '쪽 ' + title);
+    const tip = document.createElement('span');
+    tip.className = 'tip';
+    tip.textContent = pad(i + 1) + '  ' + title;
+    rb.appendChild(tip);
+    if (g !== group) rb.classList.add('sec');
+    rb.addEventListener('click', () => goTo(i));
+    rail.appendChild(rb);
+    railBtns.push(rb);
+
+    if (g !== group) {
+      group = g;
+      groupEl = document.createElement('div');
+      groupEl.className = 'toc-group';
+      const h = document.createElement('h3');
+      h.textContent = g;
+      groupEl.appendChild(h);
+      tocGrid.appendChild(groupEl);
+    }
+    const tb = document.createElement('button');
+    tb.type = 'button';
+    tb.className = 'toc-item';
+    const no = document.createElement('span');
+    no.className = 'no';
+    no.textContent = pad(i + 1);
+    const tx = document.createElement('span');
+    tx.textContent = title;
+    tb.appendChild(no);
+    tb.appendChild(tx);
+    tb.addEventListener('click', () => { closeToc(); goTo(i, true); });
+    groupEl.appendChild(tb);
+    tocBtns.push(tb);
+  });
+
+  /* ---- state ---- */
+  let H = 1;
+  let cur = -1;
+  let raf = 0;
+  let glide = 0;
+  let lockUntil = 0;
+  let lastWheelT = 0;
+  let lastDy = 0;
+  let started = false;
+
+  function fit() {
+    H = deck.clientHeight || 1;
+    root.style.setProperty('--s', Math.min(deck.clientWidth / 1920, H / 1080).toFixed(5));
+  }
+
+  /* ---- count-up numbers ---- */
+  function play(pg) {
+    if (reduce) return;
+    pg.querySelectorAll('[data-count]').forEach(el => {
+      const to = +el.dataset.count;
+      const suffix = el.dataset.suffix || '';
+      const t0 = performance.now() + 350;
+      const dur = 1300;
+      const step = now => {
+        if (!pg._on) { el.textContent = to + suffix; return; }
+        const k = clamp((now - t0) / dur, 0, 1);
+        el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))) + suffix;
+        if (k < 1) requestAnimationFrame(step);
+      };
+      step(performance.now());
+    });
+  }
+
+  /* ---- every frame: where is each page relative to the scroll position ---- */
+  function render() {
+    raf = 0;
+    const pos = deck.scrollTop / H;
+    for (let i = 0; i < N; i++) {
+      const pg = pages[i];
+      const d = pos - i;
+      const far = d >= 1.5 || d <= -1.25;
+      if (pg._far !== far) { pg._far = far; pg.classList.toggle('far', far); }
+      if (d > -0.5) {
+        if (!pg._on) { pg._on = true; pg.classList.add('on'); play(pg); }
+      } else if (d <= -0.98 && pg._on) {
+        pg._on = false;
+        pg.classList.remove('on');
+      }
+      if (far || reduce) continue;
+      const t = clamp(d, 0, 1);
+      const q = clamp(1 + d, 0, 1);
+      if (pg._t !== t) { pg._t = t; pg.style.setProperty('--t', t.toFixed(4)); }
+      if (pg._q !== q) { pg._q = q; pg.style.setProperty('--q', q.toFixed(4)); }
+    }
+    const c = clamp(Math.round(pos), 0, N - 1);
+    if (c !== cur) setCurrent(c);
+  }
+  function schedule() { if (!raf) raf = requestAnimationFrame(render); }
+
+  function setCurrent(c) {
+    cur = c;
+    const pg = pages[c];
+    root.dataset.tone = pg.dataset.tone || 'light';
+    $('count').innerHTML = '<b>' + pad(c + 1) + '</b> <span>/ ' + pad(N) + '</span>';
+    $('sec').textContent = pg.dataset.group || '';
+    $('bar').style.setProperty('--p', (N > 1 ? c / (N - 1) : 1).toFixed(4));
+    $('prev').disabled = c === 0;
+    $('next').disabled = c === N - 1;
+    railBtns.forEach((b, i) => b.setAttribute('aria-current', i === c ? 'true' : 'false'));
+    tocBtns.forEach((b, i) => b.setAttribute('aria-current', i === c ? 'true' : 'false'));
+    if (started) {
+      $('hint').classList.add('gone');
+      try { history.replaceState(null, '', '#page-' + (c + 1)); } catch (e) { /* the frame may refuse */ }
+    }
+  }
+
+  /* ---- moving between pages ---- */
+  function stopGlide() {
+    if (glide) { cancelAnimationFrame(glide); glide = 0; }
+    deck.style.scrollSnapType = '';
+  }
+  function place(i) {
+    deck.style.scrollSnapType = 'none';
+    deck.scrollTop = i * H;
+    deck.style.scrollSnapType = '';
+    render();
+  }
+  function goTo(i, forceJump) {
+    i = clamp(i, 0, N - 1);
+    const from = deck.scrollTop;
+    const to = i * H;
+    if (Math.abs(to - from) < 1) return;
+    stopGlide();
+    if (reduce) { place(i); return; }
+    if (forceJump || Math.abs(to - from) > H * 2.2) {
+      /* far away: cross-fade instead of flying through every page */
+      deck.classList.add('swap');
+      lockUntil = performance.now() + 500;
+      setTimeout(() => {
+        const target = pages[i];
+        if (target._on) { target._on = false; target.classList.remove('on'); void target.offsetWidth; }
+        place(i);
+        requestAnimationFrame(() => { render(); deck.classList.remove('swap'); });
+      }, 170);
+      return;
+    }
+    const dur = 1050;
+    const t0 = performance.now();
+    lockUntil = t0 + dur * 0.72;
+    deck.style.scrollSnapType = 'none';
+    const step = now => {
+      const k = clamp((now - t0) / dur, 0, 1);
+      const e = k === 1 ? 1 : 1 - Math.pow(2, -10 * k);
+      deck.scrollTop = from + (to - from) * e;
+      if (k < 1) { glide = requestAnimationFrame(step); }
+      else { glide = 0; deck.scrollTop = to; deck.style.scrollSnapType = ''; }
+    };
+    glide = requestAnimationFrame(step);
+  }
+  const next = () => goTo(cur + 1);
+  const prev = () => goTo(cur - 1);
+
+  /* ---- wheel: one gesture, one page ---- */
+  deck.addEventListener('wheel', e => {
+    if (e.ctrlKey) return;
+    e.preventDefault();
+    const now = performance.now();
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 32;
+    else if (e.deltaMode === 2) dy *= H;
+    const fresh = now - lastWheelT > 140 || Math.abs(dy) > Math.abs(lastDy) * 1.7 + 6;
+    lastWheelT = now;
+    lastDy = dy;
+    if (now < lockUntil || !fresh || Math.abs(dy) < 4) return;
+    if (dy > 0) next(); else prev();
+  }, { passive: false });
+
+  deck.addEventListener('scroll', schedule, { passive: true });
+  deck.addEventListener('touchstart', stopGlide, { passive: true });
+
+  /* ---- keyboard ---- */
+  document.addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (toc.classList.contains('open')) {
+      if (e.key === 'Escape') { e.preventDefault(); closeToc(); }
+      return;
+    }
+    const onButton = e.target instanceof Element && e.target.closest('button, a');
+    if (onButton && (e.key === ' ' || e.key === 'Enter')) return;
+    switch (e.key) {
+      case 'ArrowDown': case 'ArrowRight': case 'PageDown': e.preventDefault(); next(); break;
+      case 'ArrowUp': case 'ArrowLeft': case 'PageUp': e.preventDefault(); prev(); break;
+      case ' ': e.preventDefault(); if (e.shiftKey) prev(); else next(); break;
+      case 'Home': e.preventDefault(); goTo(0); break;
+      case 'End': e.preventDefault(); goTo(N - 1); break;
+      default:
+    }
+  });
+
+  $('prev').addEventListener('click', prev);
+  $('next').addEventListener('click', next);
+  $('home').addEventListener('click', () => goTo(0));
+
+  /* ---- table of contents ---- */
+  const toc = $('toc');
+  function openToc() {
+    toc.classList.add('open');
+    deck.setAttribute('aria-hidden', 'true');
+    const b = tocBtns[cur] || tocBtns[0];
+    setTimeout(() => b.focus({ preventScroll: false }), 60);
+  }
+  function closeToc() {
+    if (!toc.classList.contains('open')) return;
+    toc.classList.remove('open');
+    deck.removeAttribute('aria-hidden');
+    deck.focus({ preventScroll: true });
+  }
+  $('tocOpen').addEventListener('click', openToc);
+  $('tocClose').addEventListener('click', closeToc);
+  toc.addEventListener('click', e => { if (e.target === toc || e.target.classList.contains('toc-scroll')) closeToc(); });
+
+  /* ---- full screen (the frame may refuse) ---- */
+  const full = $('full');
+  if (!document.fullscreenEnabled) full.hidden = true;
+  full.addEventListener('click', () => {
+    try {
+      const p = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen();
+      if (p && p.catch) p.catch(() => { full.hidden = true; });
+    } catch (e) { full.hidden = true; }
+  });
+
+  /* ---- address hash: #page-7 ---- */
+  function fromHash() {
+    const m = /^#page-(\d+)$/.exec(location.hash || '');
+    return m ? clamp(parseInt(m[1], 10) - 1, 0, N - 1) : -1;
+  }
+  window.addEventListener('hashchange', () => {
+    const i = fromHash();
+    if (i >= 0 && i !== cur) goTo(i);
+  });
+
+  window.addEventListener('resize', () => {
+    const keep = Math.max(cur, 0);
+    stopGlide();
+    fit();
+    place(keep);
+  });
+
+  /* ---- start: wait briefly for the font so the reveal does not reflow ---- */
+  fit();
+  const first = fromHash();
+  if (first > 0) { deck.style.scrollSnapType = 'none'; deck.scrollTop = first * H; deck.style.scrollSnapType = ''; }
+  const begin = () => {
+    if (started) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      fit();
+      render();
+      started = true;
+    }));
+  };
+  const fontReady = document.fonts && document.fonts.load ? document.fonts.load('700 68px Pretendard') : Promise.resolve();
+  Promise.race([fontReady, new Promise(r => setTimeout(r, 1500))]).then(begin, begin);
+})();
+</script>
+</body>
+</html>
